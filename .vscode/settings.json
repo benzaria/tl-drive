@@ -8,13 +8,24 @@
     "tsconfig.json": true,
     "pnpm-lock.yaml": true,
     "pnpm-workspace.yaml": true,
-    "eslint.config.ts": false
+    "esbuild.config.ts": true,
+    "eslint.config.ts": true
   },
   "eslint.validate": [
     "json",
     "jsonc",
     "javascript",
     "typescript"
+  ],
+  "json.schemas": [
+    {
+      "fileMatch": ["/*env.json*"],
+      "url": "/json-schema/env.schema.json"
+    },
+    {
+      "fileMatch": ["/test/tree.json"],
+      "url": "/json-schema/tree.schema.json"
+    }
   ],
   "markdownlint.config": {
     "first-line-h1": false

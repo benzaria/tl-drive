@@ -1,0 +1,121 @@
+{
+  "type": "object",
+  "title": "Virtual Drive Filesystem",
+  "required": ["freed", "trash", "root"],
+  "additionalProperties": false,
+  "properties": {
+    "freed": {
+      "type": "array",
+      "description": "List of freed file message IDs available for reuse",
+      "items": { "type": "integer" }
+    },
+    "trash": {
+      "type": "object",
+      "required": ["kind", "name", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "folder" },
+        "name": { "const": "#" },
+        "children": {
+          "type": "object",
+          "description": "Map of trashed entry records",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/trashEntry" }
+          }
+        }
+      }
+    },
+    "root": {
+      "type": "object",
+      "required": ["kind", "name", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "folder" },
+        "name": { "const": "/" },
+        "children": {
+          "type": "object",
+          "description": "Map of main filesystem",
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/$defs/fileNode" },
+              { "$ref": "#/$defs/folderNode" }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fileMeta": {
+      "type": "object",
+      "required": ["file_id", "msg_id", "type", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "file_id": {
+          "type": ["integer", "string"]
+        },
+        "msg_id": {
+          "type": "integer"
+        },
+        "type": {
+          "$ref": "./mime.schema.json"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "fileNode": {
+      "type": "object",
+      "required": ["kind", "name", "meta"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "file" },
+        "name": { "type": "string" },
+        "meta": { "$ref": "#/$defs/fileMeta" }
+      }
+    },
+    "folderNode": {
+      "type": "object",
+      "required": ["kind", "name", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "folder" },
+        "name": { "type": "string" },
+        "children": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/$defs/fileNode" },
+              { "$ref": "#/$defs/folderNode" }
+            ]
+          }
+        }
+      }
+    },
+    "trashEntry": {
+      "type": "object",
+      "required": ["node", "name", "stamp", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "oneOf": [
+            { "$ref": "#/$defs/fileNode" },
+            { "$ref": "#/$defs/folderNode" }
+          ]
+        },
+        "name": { "type": "string" },
+        "stamp": {
+          "type": "integer",
+          "description": "Unix timestamp when the item was trashed"
+        },
+        "path": {
+          "type": "string",
+          "description": "Original parent path before deletion"
+        }
+      }
+    }
+  }
+}
