@@ -1,0 +1,122 @@
+{
+  "freed": [12, 55],
+  "trash": {
+    "kind": "folder",
+    "name": "#",
+    "children": {
+      "file2": [
+        {
+          "node": {
+            "kind": "file",
+            "name": "file2",
+            "meta": {
+              "file_id": 13,
+              "msg_id": 0,
+              "type": "application/json",
+              "size": 32
+            }
+          },
+          "stamp": 1000000000,
+          "name": "file2",
+          "path": "/"
+        },
+        {
+          "node": {
+            "kind": "file",
+            "name": "file2",
+            "meta": {
+              "file_id": 13,
+              "msg_id": 0,
+              "type": "application/json",
+              "size": 32
+            }
+          },
+          "stamp": 1000000000,
+          "name": "file2",
+          "path": "/folder3"
+        }
+      ],
+      "folder2": [
+        {
+          "node": {
+            "name": "folder2",
+            "children": {
+              "file1": {
+                "kind": "file",
+                "name": "file1",
+                "meta": {
+                  "file_id": 12,
+                  "msg_id": 0,
+                  "type": "application/json",
+                  "size": 32
+                }
+              }
+            },
+            "kind": "folder"
+          },
+          "name": "folder2",
+          "stamp": 1795567332550,
+          "path": "/"
+        }
+      ]
+    }
+  },
+  "root": {
+    "kind": "folder",
+    "name": "/",
+    "children": {
+      "folder1": {
+        "kind": "folder",
+        "name": "folder1",
+        "children": {
+          "file0": {
+            "kind": "file",
+            "name": "file0",
+            "meta": {
+              "file_id": "11",
+              "msg_id": 0,
+              "type": "image/jpeg",
+              "size": 100
+            }
+          },
+          "folder2": {
+            "name": "folder2",
+            "children": {
+              "file1": {
+                "kind": "file",
+                "name": "file1",
+                "meta": {
+                  "file_id": 12,
+                  "msg_id": 0,
+                  "type": "application/json",
+                  "size": 32
+                }
+              }
+            },
+            "kind": "folder"
+          }
+        }
+      },
+      "file2": {
+        "kind": "file",
+        "name": "file2",
+        "meta": {
+          "file_id": 13,
+          "msg_id": 0,
+          "type": "application/json",
+          "size": 32
+        }
+      },
+      "file1": {
+        "kind": "file",
+        "name": "file1",
+        "meta": {
+          "file_id": 12,
+          "msg_id": 0,
+          "type": "application/json",
+          "size": 32
+        }
+      }
+    }
+  }
+}
