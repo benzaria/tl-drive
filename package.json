@@ -1,0 +1,57 @@
+{
+  "private": true,
+  "name": "tl-drive",
+  "version": "beta-1.0",
+  "description": "node driven telegram bot as a storage drive",
+  "main": "src/main.ts",
+  "type": "module",
+  "scripts": {
+    "start": "pwsh -nop scripts/start.ps1",
+    "start:test": "pnpm start -test",
+    "start:prod": "pnpm start -prod",
+    "→": "",
+    "build": "pnpm build:js -prod && pnpm build:dts",
+    "build:dev": "pnpm build:js && pnpm build:dts",
+    "build:js": "pnpm start esbuild.config.ts",
+    "build:dts": "tsc --skipLibCheck",
+    "←": "",
+    "check": "pnpm check:type && pnpm check:lint",
+    "check:fix": "pnpm check:type && pnpm check:lint:fix",
+    "check:type": "tsc --skipLibCheck --noEmit",
+    "check:lint": "eslint",
+    "check:lint:fix": "eslint --fix"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.9.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": ">=24.21.0",
+      "onFail": "warn"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-jsonc": "^3.4.2",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "fast-glob": "^3.3.3",
+    "globals": "^17.14.0",
+    "jiti": "^2.7.0",
+    "jsonc-eslint-parser": "^3.3.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  },
+  "dependencies": {
+    "@grammyjs/files": "^1.2.0",
+    "chalk": "^6.0.1",
+    "fflate": "^0.8.3",
+    "grammy": "^1.48.0"
+  }
+}

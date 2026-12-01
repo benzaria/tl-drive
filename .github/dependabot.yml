@@ -1,0 +1,47 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: 08:00
+      timezone: Africa/Casablanca
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - workflows
+      - actions
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions-minor:
+        update-types: [minor, patch]
+      actions-major:
+        update-types: [major]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: 08:00
+      timezone: Africa/Casablanca
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - typescript
+      - npm
+    commit-message:
+      prefix: chore
+      prefix-development: chore(dev)
+      include: scope
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+      npm-major:
+        update-types: [major]

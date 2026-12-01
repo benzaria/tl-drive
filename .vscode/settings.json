@@ -1,0 +1,22 @@
+{
+  "files.exclude": {
+    ".git": true,
+    ".vscode": true,
+    "node_modules": true,
+
+    ".gitignore": true,
+    "tsconfig.json": true,
+    "pnpm-lock.yaml": true,
+    "pnpm-workspace.yaml": true,
+    "eslint.config.ts": false
+  },
+  "eslint.validate": [
+    "json",
+    "jsonc",
+    "javascript",
+    "typescript"
+  ],
+  "markdownlint.config": {
+    "first-line-h1": false
+  }
+}
