@@ -10,20 +10,28 @@ param(
 
 . "$PSScriptRoot/helpers.ps1"
 
+Import-EnvJson
+
+if ($Test) { $env:TEST = $true }
+if ($Prod) { $env:PROD = $true }
+
 if (-not $File) { 
 	Write-Error '$File not presented'
 	exit 1
 }
 
-if (Test-Leaf "test/$File.ts") {
-	. "$PSScriptRoot/start.ps1" "test/$File.ts" @Rest
-}
+$Candidates = @(
+	"test/$File.ts"
+	"test/$File.test.ts"
+)
 
-elseif (Test-Leaf "test/$File.test.ts") {
-	. "$PSScriptRoot/start.ps1" "test/$File.test.ts" @Rest
-}
+$Resolved = $Candidates | Where-Object { Test-Leaf $_ } | Select-Object -First 1
 
-else {
+if (-not $Resolved) {
 	Write-Error "'$File' not found"
 	exit 1
 }
+
+node --trace-uncaught --watch --watch-path=src $Resolved @Rest
+
+exit $LASTEXITCODE

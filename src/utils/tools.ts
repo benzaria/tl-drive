@@ -1,6 +1,7 @@
 
 import { join, relative } from 'path'
 import { access } from 'fs/promises'
+import { Bot, InputFile } from 'grammy'
 import { promisify } from 'util'
 import { unzip } from 'fflate'
 import { cwd } from 'process'
@@ -8,12 +9,19 @@ import { cwd } from 'process'
 import type {
 	AnyFunction,
 	AnyRecord,
+	Callable,
+	Constructor,
+	Constructors,
 	DriveNode,
+	Falsy,
 	FileMeta,
 	FileNode,
 	FolderChildren,
 	FolderNode,
+	If,
 	IsUndefined,
+	Msg,
+	Not,
 	Prettify,
 	Rest,
 	Returns,
@@ -49,9 +57,32 @@ const importJson = async <const T extends string>(path: T) => (
 
 const punzip = promisify(unzip)
 
+const ifNotBot = <P, R>(instanceORargs: P | R, _class: Constructor<[P], R>) =>
+	instanceORargs instanceof Bot ? instanceORargs as R : new _class(instanceORargs as P)
+
+function throwIfNotNew(target: unknown, _class: Callable): asserts target {
+	if (!target) throw new TypeError(
+		`Class constructor${_class.name ? ` ${_class.name}` : 's'} cannot be invoked without 'new'`,
+	)
+}
+
+function _class<P extends any[], R, T = unknown>(factory: SyncFn<P, R, T>) {
+	function constructor(this: T, ...args: P) {
+		throwIfNotNew(new.target, constructor)
+		return factory.apply(this, args)
+	}
+
+	return defineProperties(constructor, {
+		name: { value: factory.name },
+	}) as Constructors<P, R>
+}
+
 export {
+	throwIfNotNew,
 	importJson,
 	relativeTo,
+	ifNotBot,
+	_class,
 	punzip,
 	exists,
 }
@@ -84,35 +115,43 @@ export function v<const T = undefined>(val_fn?: T) {
 }
 
 //? <Object>
-type PropertyDescriptorMap = Record<
-	PropertyKey,
+type PropertyDescriptorObj =
 	PropertyDescriptor & {
 		hidden?: boolean
 	}
+
+type PropertyDescriptorMap = Record<
+	PropertyKey,
+	PropertyDescriptorObj
 >
+
+type PropertyDescriptorGet<T extends PropertyDescriptorObj> =(
+	| 'get' extends keyof T ? Returns<T['get']>
+	: T['value']
+)
+
+type PropertyDescriptorSet<T extends PropertyDescriptorObj, U> = (
+	| T['hidden'] extends true ? never
+	: 'set' extends keyof T ? U
+	: Not<U>
+)
 
 type DefineProperties<O,
 	P extends PropertyDescriptorMap,
 > = Prettify<O &
-	{
-		[K in keyof P as (
-			P[K]['hidden'] extends true
-				? never
-				: K
-		)]:
-		'get' extends keyof P[K]
-			? Returns<P[K]['get']>
-			: P[K]['value']
-	}
+	(
+		{[K in keyof P as If<PropertyDescriptorSet<P[K], true>, K>]: PropertyDescriptorGet<P[K]> } &
+		{readonly [K in keyof P as If<PropertyDescriptorSet<P[K], false>, K>]: PropertyDescriptorGet<P[K]> }
+	) extends infer T & {} ? T : never
 >
 
 const defineProperties = Object.defineProperties as <T, P extends PropertyDescriptorMap & ThisType<T>>(o: T, p: P) => DefineProperties<T, P>
-const assign = Object.assign as <T extends {}, U extends Partial<T> & AnyRecord & ThisType<T>>(target: T, source: U) => Prettify<T & U>
+const assign = Object.assign as <T extends {}, U extends Partial<T> & AnyRecord & ThisType<T>>(target: T, source: U | null | undefined | Falsy) => T & U
 
 const fromEntries = Object.fromEntries as <K extends PropertyKey, V>(entries: [K, V][]) => Record<K, V>
 const entries = Object.entries as <K extends PropertyKey, V>(o: Record<K, V> | ArrayLike<V>) => [K, V][]
 const values = Object.values as <V>(o: Record<PropertyKey, V> | ArrayLike<V>) => V[]
-const keys = Object.keys as <K extends PropertyKey>(o: Record<K, unknown>) => K[]
+const keys = Object.keys as <K extends PropertyKey>(o: Record<K, any>) => K[]
 
 export {
 	defineProperties,
@@ -232,30 +271,59 @@ function del<
 }
 
 const isFolder = (node: DriveNode) => node.kind === 'folder'
-const newFolder = (name: string, children: FolderChildren = {}) =>
-	[
-		name,
-		{
-			name,
-			children,
-			kind: 'folder',
-		} as FolderNode,
-	] as const
 
-const newFile = (name: string, meta: Partial<FileMeta> = {}) =>
-	[
-		name,
-		{
-			name,
-			meta,
+function newFolder(name: string, children: FolderChildren = {}): FolderNode {
+	return {
+		kind: 'folder',
+		name: name,
+		children,
+	}
+}
+
+function newFile(message: Msg): FileNode
+function newFile(name: string, meta: FileMeta): FileNode
+function newFile(nameORmsg: string | Msg, meta?: FileMeta): FileNode {
+
+	if (typeof nameORmsg === 'string') {
+		if (meta) return {
+			name: nameORmsg,
 			kind: 'file',
-		} as FileNode,
-	] as const
+			meta,
+		} as const
+
+		throw new Error('file meta is undefined')
+	}
+
+	const {
+		message_id: msg_id,
+		document: {
+			file_id,
+			file_unique_id,
+			file_name: name,
+			file_size: size,
+			mime_type: type,
+		},
+	} = nameORmsg
+
+	return {
+		kind: 'file',
+		name: name ?? file_unique_id,
+		meta: {
+			file_id,
+			msg_id,
+			size,
+			type,
+		},
+	}
+}
+
+const blank = new InputFile(Buffer.alloc(1))
 
 export {
 	newFolder,
 	isFolder,
 	newFile,
+	blank,
 	has,
 	get,
 	set,

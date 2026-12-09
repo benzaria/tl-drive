@@ -1,10 +1,11 @@
+
 import type { InputFile, Message } from 'grammy/types'
 import type { AnyFunction, Params, Prettify } from '.'
 
 type Msg = Message.DocumentMessage
 
 type Path = string & {}
-type URLLike = { url: any }
+type URLLike = { url: any, ok: never }
 
 type FileData = Exclude<
 	Params<typeof InputFile>[0],
@@ -12,17 +13,16 @@ type FileData = Exclude<
 >
 
 type FilePath = Path | URL // | Link
+type FileTypes = InputFile | FilePath | FileData
 type FileObj = {
-	file: FilePath | FileData
+	file: FileTypes
 	name?: string
 }
 
 /** @todo Add Link support */
 type DocUpload =
-		| InputFile
-		| FileData
-		| FilePath
-		| FileObj
+	| FileTypes
+	| FileObj
 
 type DocDownload = Prettify<
 	Msg['document']

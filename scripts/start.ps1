@@ -33,5 +33,5 @@ if (-not $Resolved) {
 	exit 1
 }
 
-node $Resolved @Rest
+node --trace-uncaught $Resolved @Rest
 exit $LASTEXITCODE

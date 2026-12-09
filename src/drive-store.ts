@@ -1,14 +1,17 @@
 
 import { mkdir, writeFile } from 'fs/promises'
 import { createWriteStream, unlink } from 'fs'
-import { Bot, InputFile } from 'grammy'
+import { InputFile } from 'grammy'
 import * as https from 'https'
 import { join } from 'path'
 
 import {
+	_class,
 	assign,
+	blank,
 	defineProperties,
 	del,
+	ifNotBot,
 	importJson,
 	isFolder,
 	set,
@@ -18,11 +21,11 @@ import {
 
 import { TLCreds } from './utils/config.ts'
 import { DriveBot } from './drive-bot.ts'
+import { lazy, queue } from './utils/helpers.ts'
 import { echo } from './utils/ansi.ts'
 
 import type {
 	AbortablePromise,
-	ApiRawArgs,
 	AsyncFn,
 	DriveTree,
 	DocUpload,
@@ -33,70 +36,87 @@ import type {
 } from './types'
 
 
-const blank = new InputFile(Buffer.alloc(0))
-
 class DriveStore {
-	constructor(bot?: DriveBot)
-	constructor(creds?: TLCreds)
-	constructor(credsORbot?: DriveBot | TLCreds) {
-		credsORbot = credsORbot instanceof Bot
-			? credsORbot
-			: new DriveBot(credsORbot)
-
-		this.bot = credsORbot
-	}
-
 	private readonly bot: DriveBot
-	readonly tree: DriveTree = null as any
+	readonly tree: DriveTree = {} as any
+	readonly commit = queue(this.saveTree.bind(this))
 
-	private ready = false
-	get isReady() { return this.ready }
+	#inited = false
+	get init() { return this.isReady ? this.lazyInit.reload : this.lazyInit }
+	get isReady() { return this.#inited && !this.lazyInit.pending }
+	get whenReady() { return this.lazyInit.done }
 
-	static init: {
+	async [Symbol.dispose]() { await this.commit() }
+	async [Symbol.asyncDispose]() { await this.commit() }
+
+	static readonly init: {
 		new (bot?: DriveBot): Promise<DriveStore>
 		new (creds?: TLCreds): Promise<DriveStore>
-	} =
-		function (credsOrbot?: DriveBot | TLCreds) {
-			if (!new.target)
-				throw new TypeError('Class constructor DriveStore cannot be invoked without \'new\'')
+	} = _class($_ => new DriveStore($_).whenReady)
 
-			return new DriveStore(credsOrbot as any).init()
-		} as any
+	private readonly lazyInit = lazy(
+		async () => {
+			this.#inited = true
+			if (this.isReady) return this
 
-	public async init() {
-		if (this.ready) return this
+			const tree = await this.loadTree()
 
-		const resolve = () => (this.ready = true, this)
-		const tree = await this.loadTree()
+			assign(this.tree, {
+				root: {
+					name: '/',
+					kind: 'folder',
+					children: {},
+					...tree?.root,
+				},
+				trash: {
+					name: '#',
+					kind: 'folder',
+					children: {},
+					...tree?.trash,
+				},
+				freed: [...tree?.freed ?? []],
+			})
 
-		assign(this.tree, {
-			root: {
-				name: '/',
-				kind: 'folder',
-				children: {},
-				...tree?.root,
+			DEV: echo.isp({ loadTree: this.tree })
+			return this
+		},
+	)
+
+	constructor(bot?: DriveBot, lazyInit?: boolean)
+	constructor(creds?: TLCreds, lazyInit?: boolean)
+	constructor(credsORbot?: DriveBot | TLCreds, lazyInit = true) {
+		this.bot = ifNotBot(credsORbot, DriveBot)
+		lazyInit && this.lazyInit() //? Async Init
+
+		const preInitProps = new Set(
+			[ //! Non class related access
+				...['undefined', 'null', 'then'],
+				...['whenReady', 'isReady', 'init'],
+			] as (keyof DriveStore)[],
+		)
+
+		return new Proxy(this,
+			{
+				get: (_this, p: keyof DriveStore) => {
+					if (_this.isReady || preInitProps.has(p)) return _this[p]
+
+					const sp = typeof p !== 'symbol' ? `.${p}` : `[Symbol.${p.toString().match(/^Symbol\((?:Symbol\.)?(\w+)\)$/i)![1]}]`
+					throw new Error(`${DriveStore.name} cannot be used before it's initialization`, {
+						cause: `attempt to access ${DriveStore.name}${sp} before awaiting 'whenReady' nor 'init()'`,
+					})
+				},
 			},
-			trash: {
-				name: '#',
-				kind: 'folder',
-				children: {},
-				...tree?.trash,
-			},
-			freed: [...tree?.freed ?? []],
-		})
-
-		echo.isp(this.tree)
-		return resolve()
+		)
 	}
 
-	private pinnedFile: FileNode | null = null
+	#pinned: FileNode | null = null
 	async loadTree(): Promise<DriveTree | null> {
 		if (TEST) return await importJson('test/tree.json')
 
 		const { pinned_message: pinned } = await this.bot.getChat()
 
 		if (!pinned || !pinned.document) return null
-		this.pinnedFile = { meta: { msg_id: pinned.message_id }} as FileNode
+		this.#pinned = { meta: { msg_id: pinned.message_id }} as FileNode
 
 		const file = await this.bot.getFile(pinned.document)
 		const res = await fetch(file.getUrl())
@@ -105,6 +125,7 @@ class DriveStore {
 	}
 
 	async saveTree() {
+		DEV: echo.isp({ saveTree: this.tree })
 		const tree = {
 			name: 'tree.json',
 			file: Buffer.from(
@@ -118,16 +139,18 @@ class DriveStore {
 		if (TEST) return await writeFile(`test/${tree.name}`, tree.file)
 			.then(v(true), v(false))
 
-		if (this.pinnedFile !== null)
-			return await this.update(this.pinnedFile, tree)
+		if (this.#pinned !== null)
+			return await this.update(this.#pinned, tree)
 				.then(v(true), v(false))
 
 		const msg = await this.upload(tree)
 		if (!msg) return false
 
-		this.pinnedFile = { meta: { msg_id: msg.message_id }} as FileNode
+		this.#pinned = { meta: { msg_id: msg.message_id }} as FileNode
 		return await this.bot.pinChatMessage(msg)
 	}
+
+	//-------------------------------------------------
 
 	private withController<P extends any[], R>(
 		factory: AsyncFn<[...P, signal?: AbortSignal], R>,
@@ -149,12 +172,12 @@ class DriveStore {
 		}
 	}
 
-	private normalizeDoc(document: DocUpload) {
+	private normalizeDoc(document: DocUpload, filename?: string): InputFile {
 		document
-			= document instanceof InputFile ? document
-			: typeof document === 'string' ? new InputFile(document)
-			: 'file' in document ? new InputFile(document.file, document.name)
-			: new InputFile(document)
+			= document instanceof InputFile ? assign(document, filename && { filename })
+			: typeof document === 'string' ? new InputFile(document, filename)
+			: 'file' in document ? this.normalizeDoc(document.file , document.name)
+			: new InputFile(document, filename)
 
 		return document
 	}
@@ -162,15 +185,14 @@ class DriveStore {
 	update(
 		{ meta: { msg_id }}: FileNode,
 		document: DocUpload,
-		options?: ApiRawArgs<'editMessageMedia', 'message_id' | 'inline_message_id' | 'media'>,
+		controller?: AbortController,
 	) {
 		DEV: echo('update', msg_id)
 
 		document = this.normalizeDoc(document)
 
-		const fn = this.withController(this.bot.editMessageMedia)
+		const fn = this.withController(this.bot.editMessageMedia, controller)
 		return fn({
-			...options,
 			message_id: msg_id,
 			media: { type: 'document', media: document },
 		}) as AbortablePromise<Msg>
@@ -178,19 +200,24 @@ class DriveStore {
 
 	upload(
 		document: DocUpload,
-		options?: ApiRawArgs<'sendDocument', 'document'>,
+		controller?: AbortController,
 	) {
 		DEV: echo('upload', document)
 
 		while (this.tree.freed.length) {
-			const msg_id = this.tree.freed.shift()
-			if (msg_id) return this.update({ meta: { msg_id }} as FileNode, document)
+			const msg_id = this.tree.freed[0]
+
+			if (msg_id) return this.withController(
+				() => this.update({ meta: { msg_id }} as FileNode, document, controller)
+					.then($ => (this.tree.freed.shift(), $)),
+				controller,
+			)()
 		}
 
 		document = this.normalizeDoc(document)
 
-		const fn = this.withController(this.bot.sendDocument)
-		return fn({ ...options, document })
+		const fn = this.withController(this.bot.sendDocument, controller)
+		return fn({ document })
 	}
 
 	private async createTempFile(name: string) {
@@ -219,6 +246,7 @@ class DriveStore {
 	download(
 		{ name, meta: { file_id }}: FileNode,
 		download_path?: string,
+		controller?: AbortController,
 	) {
 		DEV: echo('downlaod', file_id)
 
@@ -234,6 +262,7 @@ class DriveStore {
 				await this.downloadFile(url, download_path, signal)
 				return download_path
 			},
+			controller,
 		)()
 	}
 

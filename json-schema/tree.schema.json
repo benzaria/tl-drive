@@ -52,15 +52,9 @@
       "required": ["file_id", "msg_id", "type", "size"],
       "additionalProperties": false,
       "properties": {
-        "file_id": {
-          "type": ["integer", "string"]
-        },
-        "msg_id": {
-          "type": "integer"
-        },
-        "type": {
-          "$ref": "./mime.schema.json"
-        },
+        "file_id": { "type": ["integer", "string"]},
+        "msg_id": { "type": "integer" },
+        "type": { "$ref": "./mime.schema.json" },
         "size": {
           "type": "integer",
           "minimum": 0

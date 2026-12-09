@@ -8,6 +8,7 @@ import fg from 'fast-glob'
 
 import type { Returns } from './src/types'
 
+
 const TEST = env.TEST?.toLowerCase() === 'true'
 const PROD = env.PROD?.toLowerCase() === 'true'
 const DEV = !PROD
@@ -22,15 +23,14 @@ echo({
 })
 
 const esbuildConfig = {
-	entryPoints: entries,
 	outdir: tsconfig.compilerOptions.outDir,
+	entryPoints: entries,
 	write: true,
 	bundle: false,
 	metafile: true,
 	sourcemap: false,
 	splitting: false,
 	treeShaking: PROD,
-	tsconfig: './tsconfig.json',
 	resolveExtensions: ['.ts', '.js'],
 	minify: false,
 	minifySyntax: prodButTest,

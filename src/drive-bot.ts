@@ -2,6 +2,7 @@
 import { hydrateFiles } from '@grammyjs/files'
 import { Bot } from 'grammy'
 
+import { _class, ifNotBot } from './utils/tools.ts'
 import { TLCreds } from './utils/config.ts'
 
 import type {
@@ -24,39 +25,32 @@ const configureDriveBot = (bot: TLBot) => {
 			: prev(method, { ...payload, chat_id: id }, signal),
 	)
 
-	return bot
+	return bot as DriveBot
 }
 
-type TLBot = Bot<Context, Api> & { readonly id: number }
-const TLBot: new (creds?: {
-	readonly id: string;
-	readonly token: string;
-}) => TLBot =
-	function (creds = TLCreds) {
-		if (!new.target)
-			throw new TypeError('Class constructor TLBot cannot be invoked without \'new\'')
+type TLBot = Bot<Context, Api> & TLCreds
 
-		return Object.assign(
-			new Bot<Context, Api>(creds.token),
-			{ id: creds.id },
+const TLBot = _class(
+	function TLBot(creds: TLCreds = TLCreds) {
+		return Object.defineProperties(
+			new Bot<Context, Api>(creds.token) as TLBot,
+			{
+				id: { get: () => +creds.id },
+				token: { get: () => creds.token },
+			},
 		)
-	} as any
+	},
+)
 
 type DriveBot = TLBot & MergeFileApi<DriveBotInt & ApiNoRawFn>
+
 const DriveBot: {
-	new (bot?: TLBot): DriveBot
-	new (creds?: TLCreds): DriveBot
-} =
-	function (creds_bot?: TLBot | TLCreds) {
-		if (!new.target)
-			throw new TypeError('Class constructor DriveBot cannot be invoked without \'new\'')
-
-		creds_bot = creds_bot instanceof Bot
-			? creds_bot
-			: new TLBot(creds_bot)
-
+	new (bot?: TLBot | undefined): DriveBot
+	new (creds?: TLCreds | undefined): DriveBot
+} = _class(
+	function DriveBot(credsORbot?: TLBot | TLCreds) {
 		return new Proxy(
-			configureDriveBot(creds_bot),
+			configureDriveBot(ifNotBot(credsORbot, TLBot)),
 			{
 				get(bot, key) {
 					if (Reflect.has(bot, key)) {
@@ -73,10 +67,11 @@ const DriveBot: {
 				},
 			},
 		)
-	} as any
-
+	},
+)
 
 export {
+	configureDriveBot,
 	DriveBot,
 	TLBot,
 }

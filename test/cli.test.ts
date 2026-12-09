@@ -5,17 +5,27 @@ import { DriveBot } from '../src/drive-bot.ts'
 import { DriveFS } from '../src/drive-fs.ts'
 
 import { createInterface } from 'readline/promises'
+import { TLCreds } from '../src/utils/config.ts'
+
+import { exit, stdin, stdout } from 'process'
+import { blank } from '../src/utils/tools.ts'
 import { echo } from '../src/utils/ansi.ts'
-import { stdin, stdout } from 'process'
 import { inspect } from 'util'
 
-const bot   = new DriveBot()
-const store = await new DriveStore.init(bot)
-const fs    = new DriveFS(store)
+import type { Returns } from '../src/types'
 
+const bot   = new DriveBot(TLCreds)
+const store = new DriveStore(bot)
+const fs    = new DriveFS(await store.whenReady)
+
+let rl: Returns<typeof createInterface> | undefined
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+	process.on(sig, () => (rl?.close(), exit(0)))
+}
 
 async function cli() {
-	const rl = createInterface({ input: stdin, output: stdout })
+	rl = createInterface({ input: stdin, output: stdout })
 
 	echo.inf('DriveFS Ready!')
 	let cmd
@@ -40,6 +50,7 @@ async function cli() {
 	}
 
 	rl.close()
+	exit(0)
 }
 
 

@@ -64,7 +64,7 @@ type IO_Options = {
 	force?: boolean
 }
 
-type Errors =
+type FSErrors =
 	| 'EBUSY'
 	| 'ENOENT'
 	| 'EINVAL'
@@ -87,6 +87,6 @@ export type {
 	FileMeta,
 	FileNode,
 	FileID,
-	Errors,
+	FSErrors,
 	Path,
 }

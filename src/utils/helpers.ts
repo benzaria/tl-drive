@@ -51,18 +51,18 @@ function delay<P extends any[]>(
 	)
 }
 
-function lazy<P extends any[], R, T>(factory: AsyncFn<P, R, T>) {
-	let L: Promise<R> | null = null, _args: P | null = null
+function lazy<P extends any[], R, T = unknown>(factory: AsyncFn<P, R, T>) {
+	let L: Promise<R> | null = null, pending = false, _args: P = [] as any
 
-	function lazed(this: T, ...args: P): Promise<R> {
+	const lazed: AsyncFn<P, R, T> = function (this: T, ...args) {
 		_args = args
 
 		if (!L) {
+			pending = true
+
 			L = factory.apply(this, args)
-				.catch(err => {
-					L = null // allow retry
-					throw err
-				})
+				.finally(() => pending = false)
+				.catch(err => { L = null; throw err })
 		}
 
 		return L
@@ -70,25 +70,23 @@ function lazy<P extends any[], R, T>(factory: AsyncFn<P, R, T>) {
 
 	return defineProperties(lazed,
 		{
-			done: { get: async () => await L as Promise<R> },
-			pending: { get: () => L === null },
-			clear: { value: () => { L = null } },
-			reload: {
-				async value(this: T, ...args: P) {
-					(lazed as any)?.clear()
-					return lazed.apply(this,
-						(args.length ? args : (_args ?? [])) as P,
-					)
-				},
+			done: { get(this: T) { return L || lazed.apply(this) } },
+			pending: { get() { return pending } },
+			clear: { value() { L = null } },
+			reload: { value:
+				function (this: T, ...args: P) {
+					(lazed as any).clear()
+					return lazed.apply(this, args.length ? args : _args)
+				} as AsyncFn<P, R, T>,
 			},
 		},
 	)
 }
 
-function queue<P extends any[], R, T>(factory: AsyncFn<P, R, T>) {
+function queue<P extends any[], R, T = unknown>(factory: AsyncFn<P, R, T>) {
 	let Q: Promise<unknown> = Promise.resolve(), count = 0
 
-	function queued(this: T, ...args: P): Promise<R> {
+	const queued: AsyncFn<P, R, T> = function (this: T, ...args) {
 		count++
 
 		const R = Q.then(() => factory.apply(this, args)) // factory returns Promise<R>
@@ -102,9 +100,9 @@ function queue<P extends any[], R, T>(factory: AsyncFn<P, R, T>) {
 	return defineProperties(queued,
 		{
 			idle: { value: () => Q.then(v()) },
-			clear: { value: () => { Q = Promise.resolve(), count = 0 } },
-			pending: { get: () =>  !!count },
 			count: { get: () => count },
+			pending: { get: () =>  !!count },
+			clear: { value() { Q = Promise.resolve(), count = 0 } },
 		},
 	)
 }

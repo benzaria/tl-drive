@@ -71,7 +71,15 @@ export type SyncFn<P extends any[] = [], R = void, T = unknown> =
 export type AsyncFn<P extends any[] = [], R = void, T = unknown> =
 	SyncFn<P, Promise<R>, T>
 
+type UnionToIntersection<U> =
+	(U extends any ? (x: U) => void : never) extends (x: infer I) => void
+		? I
+		: never
+
 export type Constructor<P extends any[] = [], R = any> = new (...args: P) => R
+
+export type Constructors<P extends any[] = [], R = any> =
+	UnionToIntersection< P extends any ? new (...args: P) => R : never>
 
 export type IsOptionalKeyOf<T extends object, K extends keyof T> =
 	K extends keyof T
@@ -121,3 +129,5 @@ export type V<T> = T extends infer R & {} ? R : never
 
 export type AnyFunction = SyncFn<any[], any>
 export type AnyRecord = Record<keyof any, any>
+export type AnyConstructor = Constructor<any[], any>
+export type Callable = AnyFunction | AnyConstructor

@@ -3,13 +3,13 @@
     ".git": true,
     ".vscode": true,
     "node_modules": true,
-
-    ".gitignore": true,
-    "tsconfig.json": true,
     "pnpm-lock.yaml": true,
     "pnpm-workspace.yaml": true,
-    "esbuild.config.ts": true,
-    "eslint.config.ts": true
+
+    ".gitignore": false,
+    "tsconfig.json": false,
+    "eslint.config.ts": false,
+    "esbuild.config.ts": false
   },
   "eslint.validate": [
     "json",

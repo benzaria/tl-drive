@@ -6,9 +6,13 @@ import { log } from 'console'
 
 const credsError = () => {throw new Error('TL: `id` and/or `token` are not defined in EnvVar')}
 
-type TLCreds = typeof TLCreds
-const TLCreds = {
-	get id() { return env.TL_ID || credsError() },
+type TLCreds = {
+	readonly id: number
+	readonly token: string
+}
+
+const TLCreds: TLCreds = {
+	get id() { return +(env.TL_ID || credsError()) },
 	get token() { return env.TL_TOKEN || credsError() },
 }
 
@@ -33,3 +37,6 @@ export {
 	args__,
 	TLCreds,
 }
+
+// @ts-expect-error ...
+DEV: global.PROD = env.PROD?.toLowerCase() === 'true'; global.DEV = !PROD; global.TEST = env.TEST?.toLowerCase() === 'true'

@@ -2,6 +2,7 @@
 import { DriveStore } from './drive-store.ts'
 
 import {
+	blank,
 	del,
 	get,
 	has,
@@ -10,38 +11,64 @@ import {
 	newFile,
 	newFolder,
 	set,
+	values,
 } from './utils/tools.ts'
 
 import type {
+	DocUpload,
 	DriveNode,
-	Errors,
+	FSErrors,
+	FileObj,
 	FolderNode,
+	Params,
 	Path,
+	SyncFn,
 } from './types'
 
-
-const error = (error: Errors, path: Path) =>
-	new Error(`${error.toUpperCase()}: ${
+function error(error: FSErrors, path: Path): never {
+	throw new Error(`${error.toUpperCase()}: ${
 		typeof path === 'string' ? path : '/' + path.join('/')
 	}`)
+}
 
 class DriveFS {
-	private readonly store: DriveStore
+	private readonly store
+	private readonly commit
 	private cwds: string[] = []
 
 	get root() { return this.store.tree.root }
 	get trash() { return this.store.tree.trash }
 	get cwd() { return this.folderAt(this.cwds) }
 
+	/* getTree(folder?: FolderNode, depth = 2): DriveNode[] {
+		folder ??= this.root
+
+		if (!depth) return [folder]
+
+		const val = values(folder.children).map(
+			child => {
+				if (isFolder(child))
+					return this.getTree(child, depth--)
+
+				return [child]
+			},
+		).flat()
+
+		return val //=>
+	} */
+
 	constructor(store: DriveStore) {
+		if (!store.isReady) store.tree //! trigger initialization error
 		this.store = store
+		this.commit = store.commit
 	}
+
+	/* ---------------------------------- helper ---------------------------------- */
 
 	private split(path: Path) {
 		if (Array.isArray(path)) return path
 
-		const parts = path.startsWith('/') ? []
-			: [...this.cwds]
+		const parts = path.startsWith('/') ? [] : [...this.cwds]
 
 		for (const seg of path.split('/')) {
 			if (!seg || seg === '.') continue
@@ -65,8 +92,10 @@ class DriveFS {
 			if (!has(cwd, part)) {
 				if (!create) return null
 
-				const fn = create === 'file' ? newFile : newFolder
-				set(cwd, ...fn(part) as [any, any])
+				const fn: SyncFn<Params<typeof newFile | typeof newFolder>, DriveNode> =
+					(create === 'file' ? newFile : newFolder) as any
+
+				set(cwd, fn(part))
 			}
 
 			cwd = get(cwd, part)!
@@ -77,29 +106,29 @@ class DriveFS {
 
 	private nodeAt(path: Path, create: false | DriveNode['kind'] = false) {
 		const node = this.resolve(path, { create })
-		if (!node) throw error('ENOENT', path)
+		if (!node) error('ENOENT', path)
 		return node
 	}
 
 	private fileAt(path: Path, create = false) {
 		const node = this.nodeAt(path, create && 'file')
-		if (isFolder(node)) throw error('EISDIR', path)
+		if (isFolder(node)) error('EISDIR', path)
 		return node
 	}
 
 	private folderAt(path: Path, create = false) {
 		const node = this.nodeAt(path, create && 'folder')
-		if (!isFolder(node)) throw error('ENOTDIR', path)
+		if (!isFolder(node)) error('ENOTDIR', path)
 		return node
 	}
 
 	private kids(node: FolderNode) {
-		return keys(node.children)
+		return values(node.children)
 	}
 
 	private isInside(parent: string[], child: string[]) {
 		return parent.length <= child.length
-			&& parent.every((p, i) => p === child[i])
+				&& parent.every((p, i) => p === child[i])
 	}
 
 	private clone(node: DriveNode, name?: string): DriveNode {
@@ -122,8 +151,9 @@ class DriveFS {
 
 	stat(path: string) { return this.nodeAt(path) }
 
+	list = this.ls
 	ls(path = '.') {
-		return this.kids(this.folderAt(path))
+		return keys(this.folderAt(path).children)
 	}
 
 	exists(path: string) {
@@ -132,14 +162,14 @@ class DriveFS {
 
 	/* ---------------------------------- mutate ---------------------------------- */
 
+	makeDir = this.mkdir; makeFile = this.mkfile
 	mkdir(path: string) { return this.folderAt(path, true) }
 	mkfile(path: string) { return this.fileAt(path, true) }
-	commit() { return this.store.saveTree() }
 
 	private destTarget(name: string, path: string):
 	[name: string, node: FolderNode, path: string[]] {
 		const parts = this.split(path)
-		// if (!parts.length) throw error('EBUSY', 'cannot operate on `root`')
+		// if (!parts.length) error('EBUSY', 'cannot operate on `root`')
 
 		let node = this.resolve(parts)
 		if (node && isFolder(node))
@@ -150,13 +180,14 @@ class DriveFS {
 		return [name, node, parts]
 	}
 
+	copy = this.cp
 	cp(src: string, dest: string, { recursive = false, force = false } = {}) {
 		const srcParts = this.split(src)
-		if (!srcParts.length) throw error('EBUSY', 'cannot copy `root`')
+		if (!srcParts.length) error('EBUSY', 'cannot copy `root`')
 
 		const srcNode = this.nodeAt(srcParts)
 		if (isFolder(srcNode) && !recursive)
-			throw error('EISDIR', `${src} is a folder (use recursive)`)
+			error('EISDIR', `${src} is a folder (use recursive)`)
 
 		const [name, destNode, destParts] = this.destTarget(srcNode.name, dest)
 		const destPath = this.join(destParts)
@@ -165,18 +196,19 @@ class DriveFS {
 
 		//! check where no `isFolder` will fail
 		if (isFolder(srcNode) && this.isInside(srcParts, destParts))
-			throw error('EINVAL', 'cannot copy a folder into itself')
+			error('EINVAL', 'cannot copy a folder into itself')
 
 		if (has(destNode, name) && !force)
-			throw error('EEXIST', `${dest} already exists (use force)`)
+			error('EEXIST', `${dest} already exists (use force)`)
 
 		set(destNode, this.clone(srcNode, name))
 		return destPath
 	}
 
+	move = this.mv
 	mv(src: string, dest: string, { force = false } = {}) {
 		const srcParts = this.split(src)
-		if (!srcParts.length) throw error('EBUSY', 'cannot move `root`')
+		if (!srcParts.length) error('EBUSY', 'cannot move `root`')
 
 		const srcNode = this.nodeAt(srcParts)
 		const [name, destNode, destParts] = this.destTarget(srcNode.name, dest)
@@ -186,10 +218,10 @@ class DriveFS {
 
 		//! check where no `isFolder` will fail
 		if (isFolder(srcNode) && this.isInside(srcParts, destParts))
-			throw error('EINVAL', 'cannot move a folder into itself')
+			error('EINVAL', 'cannot move a folder into itself')
 
 		if (has(destNode, name) && !force)
-			throw error('EEXIST', `${dest} already exists (use force)`)
+			error('EEXIST', `${dest} already exists (use force)`)
 
 		const parent = this.folderAt(srcParts.slice(0, -1))
 		del(parent, srcNode)
@@ -202,18 +234,19 @@ class DriveFS {
 		return destPath
 	}
 
+	remove = this.rm
 	rm(path: string, { recursive = false, force = false } = {}) {
 		const parts = this.split(path)
-		if (!parts.length) throw error('EBUSY', 'cannot remove `root`')
+		if (!parts.length) error('EBUSY', 'cannot remove `root`')
 
 		const node = this.resolve(parts)
 		if (!node) {
 			if (force) return false
-			throw error('ENOENT', parts)
+			error('ENOENT', parts)
 		}
 
 		if (isFolder(node) && !recursive)
-			throw error('EISDIR', `${path} is a folder (use recursive)`)
+			error('EISDIR', `${path} is a folder (use recursive)`)
 
 		const parentParts = parts.slice(0, -1)
 		const parent = this.folderAt(parentParts)
@@ -233,14 +266,35 @@ class DriveFS {
 		return true
 	}
 
+	removeDir = this.rmdir
 	rmdir(path: string) {
 		const parts = this.split(path)
 		const node = this.folderAt(parts)
 
 		if (this.kids(node).length)
-			throw error('ENOTEMPTY', `${path} is not empty`)
+			error('ENOTEMPTY', `${path} is not empty`)
 
 		return this.rm(path, { recursive: true })
+	}
+
+	/* -------------------------------------------------------------------- */
+
+	async push(srcFile: string, destFolder: Path = '/') {
+		const msg = await this.store.upload(srcFile)
+		const folder = this.folderAt(destFolder, true)
+		return set(folder, newFile(msg))
+	}
+
+
+	async touch(filePath: Path, fileData?: Exclude<DocUpload, FileObj>) {
+		filePath = this.split(filePath)
+		const msg = await this.store.upload({
+			name: filePath.pop(),
+			file: fileData ?? blank,
+		})
+
+		const folder = this.folderAt(filePath, true)
+		return set(folder, newFile(msg))
 	}
 
 }
